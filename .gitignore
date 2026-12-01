@@ -1,0 +1,36 @@
+# Virtual environments
+venv/
+.venv/
+
+# Python caches & artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Datasets (keep directory placeholder only)
+datasets/*
+!datasets/.gitkeep
+
+# Local model weights (keep directory placeholder only)
+weights/*
+!weights/.gitkeep
+results/train_1/weights/
+
+# Model binaries & compressed archives
+*.pt
+*.pth
+*.onnx
+*.tar.gz
+*.zip
+
+# Experiment tracking & training runs
+mlruns/
+mlflow.db
+wandb/
+runs/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

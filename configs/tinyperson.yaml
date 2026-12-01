@@ -1,0 +1,6 @@
+path: C:/Users/nilmo/Desktop/4t-Curs-UPF/TFG/proves/tfg_training/datasets/tinyperson
+train: images/train
+val: images/val
+
+names:
+  0: person

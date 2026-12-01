@@ -1,0 +1,6 @@
+ultralytics
+sahi
+opencv-python
+numpy
+torch
+tqdm

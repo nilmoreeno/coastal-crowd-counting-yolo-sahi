@@ -1,0 +1,4 @@
+Model,Num_Images,MAE,RMSE,Precision,Recall,F1_Score,Total_TP,Total_FP,Total_FN,Avg_Time_s
+VisDrone26,8,324.62,391.38,0.9594,0.0676,0.1264,189,8,2605,2.47
+baselinev8,8,328.62,391.46,0.9758,0.0576,0.1088,161,4,2633,0.93
+tunned_scalematch,8,295.38,356.48,0.9443,0.1457,0.2524,407,24,2387,1.08
