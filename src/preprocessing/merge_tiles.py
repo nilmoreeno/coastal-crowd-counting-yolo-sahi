@@ -9,19 +9,18 @@ import numpy as np
 
 # ================= CONFIGURACIÓ =================
 # Carpeta on tens els .txt tallats (exportats de CVAT en format Ultralytics YOLO)
-SLICED_TXT_DIR = r"C:\Users\nilmo\Downloads\task_2795914_annotations_2026_11_27_19_44_03_ultralytics yolo detection 1.0\labels\train"  # TODO: update path
+SLICED_TXT_DIR = r"C:\Users\nilmo\Downloads\task_2843956_annotations_2026_12_17_17_51_09_ultralytics yolo detection 1.0\labels\train"  # TODO: update path
 
 # Carpeta on es guardaran els .txt reconstruïts (un per foto sencera)
 OUT_TXT_DIR = r"C:\Users\nilmo\Desktop\4t-Curs-UPF\TFG\nous_txt\reconstruits\labels_nou"  # TODO: update path
 
 # Carpetes on buscar les imatges originals (per llegir l'amplada i alçada exactes)
 DIRS_IMATGES = [
-    r"C:\Users\nilmo\Desktop\4t-Curs-UPF\TFG\fotos\iteration1\images",  # TODO: update path
     r"C:\Users\nilmo\Desktop\4t-Curs-UPF\TFG\fotos"  # TODO: update path
 ]
 
 # Graella utilitzada per tallar (canvia-ho a 4 i 4 si fas servir 4x4, etc.)
-COLS = 7
+COLS = 4
 ROWS = 2
 
 # Resolució per defecte només si no troba la imatge original

@@ -1,8 +1,9 @@
-"""Select unseen sharp coastal images and pre-label them using YOLO + SAHI sliced inference (640x640, 40% overlap).
-Splits each image into non-overlapping tiles (4x2) and projects predicted person boxes onto each tile.
-Exports tiles and pre-annotations as a COCO 1.0 ZIP archive ready for human-in-the-loop correction in CVAT."""
+"""Select 6 unseen sharp coastal images (3 c01 + 3 c06) across diverse months and hours,
+pre-label them using YOLO + SAHI sliced inference (640x640, 40% overlap),
+split into non-overlapping 4x2 tiles, and export a COCO 1.0 ZIP for CVAT."""
 
 import os
+import re
 import json
 import random
 import shutil
@@ -15,39 +16,52 @@ from sahi.predict import get_sliced_prediction
 
 # ================= CONFIGURACIÓ =================
 DIRS_ORIGEN = [
-    r"C:\Users\nilmo\Desktop\4t-Curs-UPF\TFG\fotos\iteration1\images",  # TODO: update path
-    r"C:\Users\nilmo\Desktop\4t-Curs-UPF\TFG\fotos"  # TODO: update path
+    r"C:\Users\nilmo\Desktop\4t-Curs-UPF\TFG\fotos",
+    r"C:\Users\nilmo\Desktop\4t-Curs-UPF\TFG\fotos\iteration1\images",
 ]
 
-MODEL_PATH = r"C:\Users\nilmo\Desktop\4t-Curs-UPF\TFG\proves\tfg_training\best_tunned_scalematch.pt"  # TODO: update path
-OUT_DIR = r"C:\Users\nilmo\Desktop\4t-Curs-UPF\TFG\fotos\lot3_11fotos_sense_repetir"  # TODO: update path
-
-# Les 14 imatges úniques que ja tens fetes (el codi les normalitza sense extensió perquè no es coli cap)
-JA_FETES_RAW = [
-    "BCN220260212160000110ssd06",
-    "BCN220260702162000096ssd01",
-    "BCN220260731122000111ssd01",
-    "BCN220260805122000111ssd01",
-    "BCN220260201090000153ssd06.png",
-    "BCN220260204140000105ssd06.png",
-    "BCN220260205160000110ssd06.png",
-    "BCN220260207104000110ssd06.png",
-    "BCN220260407114000111ssd06.png",
-    "BCN220260703072000104ssd01.png",
-    "BCN220260708140000102ssd06.png",
-    "BCN220260711050000104ssd06.png",
-    "BCN220260731154000111ssd01.png",
-    "BCN220260404134000101ssd01.png",
+# Carpetes de .txt ja etiquetats (es llegeixen automàticament per no repetir cap foto)
+DIRS_LABELS_FETES = [
+    r"C:\Users\nilmo\Desktop\4t-Curs-UPF\TFG\nous_txt\reconstruits\labels",
+    r"C:\Users\nilmo\Desktop\4t-Curs-UPF\TFG\nous_txt\reconstruits\labels_nou",
 ]
-JA_FETES_BASE = {os.path.splitext(x)[0] for x in JA_FETES_RAW}
 
-# Graella sense cap solapament ni repetició:
-# 4 columnes x 2 files = 8 trossos iguals de 613x1028 px per foto (o canvia a COLS=7, ROWS=1 si vols 7 tires)
+MODEL_PATH = r"C:\Users\nilmo\Desktop\4t-Curs-UPF\TFG\proves\tfg_training\best_tunned_scalematch.pt"
+OUT_DIR = r"C:\Users\nilmo\Desktop\4t-Curs-UPF\TFG\fotos\lot4_6fotos_sense_repetir"
+
 COLS, ROWS = 4, 2
-NUM_C01 = 6
-NUM_C06 = 5
+NUM_C01 = 3
+NUM_C06 = 3
 CONF_THRESH = 0.30
+SEED = 2026
 # ================================================
+
+def obtenir_ja_fetes(dirs_labels):
+    """Llegeix tots els .txt existents a les carpetes de labels."""
+    fetes = set()
+    for d in dirs_labels:
+        if os.path.exists(d):
+            for f in os.listdir(d):
+                if f.endswith(".txt"):
+                    fetes.add(os.path.splitext(f)[0])
+    return fetes
+
+def parsejar_data_hora(base_name):
+    """Extreu (mes, hora, franja) d'un nom tipus BCN220260704110000081ssd06."""
+    m = re.search(r"BCN2\d{4}(\d{2})\d{2}(\d{2})", base_name)
+    if not m:
+        return None, None, "desconeguda"
+    mes = int(m.group(1))
+    hora = int(m.group(2))
+    if 6 <= hora <= 10:
+        franja = "mati"
+    elif 11 <= hora <= 14:
+        franja = "migdia"
+    elif 15 <= hora <= 19:
+        franja = "tarda"
+    else:
+        franja = "altre"
+    return mes, hora, franja
 
 def imatge_es_nitida(img):
     """Descarta captures de nit o cremades per reflexos solars."""
@@ -57,51 +71,90 @@ def imatge_es_nitida(img):
         return False
     return True
 
+def seleccionar_diverses(pool, candidates, n_objectiu):
+    """Selecciona n_objectiu imatges nítides prioritzant mesos i franges horàries diferents."""
+    random.shuffle(pool)
+    triades = []
+    mesos_usats = set()
+    franges_usades = set()
+
+    # Passada 1: mes nou I franja horària nova (mati / migdia / tarda)
+    for b in pool:
+        if len(triades) == n_objectiu:
+            break
+        mes, hora, franja = parsejar_data_hora(b)
+        if franja == "altre" or mes in mesos_usats or franja in franges_usades:
+            continue
+        img = cv2.imread(candidates[b])
+        if img is not None and imatge_es_nitida(img):
+            triades.append(b)
+            mesos_usats.add(mes)
+            franges_usades.add(franja)
+
+    # Passada 2 (fallback): almenys mes nou o franja nova
+    if len(triades) < n_objectiu:
+        for b in pool:
+            if len(triades) == n_objectiu:
+                break
+            if b in triades:
+                continue
+            mes, hora, franja = parsejar_data_hora(b)
+            if mes in mesos_usats and franja in franges_usades:
+                continue
+            img = cv2.imread(candidates[b])
+            if img is not None and imatge_es_nitida(img):
+                triades.append(b)
+                mesos_usats.add(mes)
+                franges_usades.add(franja)
+
+    # Passada 3 (fallback final): qualsevol imatge nítida restant
+    if len(triades) < n_objectiu:
+        for b in pool:
+            if len(triades) == n_objectiu:
+                break
+            if b in triades:
+                continue
+            img = cv2.imread(candidates[b])
+            if img is not None and imatge_es_nitida(img):
+                triades.append(b)
+
+    return triades
+
 def main():
     if os.path.exists(OUT_DIR):
         shutil.rmtree(OUT_DIR)
     tiles_dir = os.path.join(OUT_DIR, "tiles_images")
     os.makedirs(tiles_dir, exist_ok=True)
 
-    # 1. Recollir candidates noves (excloent les 14 ja fetes)
+    # 1. Llegir automàticament les fotos ja etiquetades
+    ja_fetes = obtenir_ja_fetes(DIRS_LABELS_FETES)
+    print(f"Trobades {len(ja_fetes)} fotos ja etiquetades (s'exclouran automàticament).")
+
+    # 2. Recollir candidates noves
     candidates = {}
     for d in DIRS_ORIGEN:
         if os.path.exists(d):
             for f in os.listdir(d):
                 if f.lower().endswith(('.png', '.jpg', '.jpeg')):
                     base = os.path.splitext(f)[0]
-                    if base not in JA_FETES_BASE and base not in candidates:
+                    if base not in ja_fetes and base not in candidates:
                         candidates[base] = os.path.join(d, f)
 
-    random.seed(2026)
+    random.seed(SEED)
     c01_pool = [b for b in candidates if "ssd01" in b]
     c06_pool = [b for b in candidates if "ssd06" in b]
-    random.shuffle(c01_pool)
-    random.shuffle(c06_pool)
 
-    # 2. Seleccionar 6 de c01 i 5 de c06 nítides
-    triades_01 = []
-    for b in c01_pool:
-        img = cv2.imread(candidates[b])
-        if img is not None and imatge_es_nitida(img):
-            triades_01.append(b)
-            if len(triades_01) == NUM_C01:
-                break
-
-    triades_06 = []
-    for b in c06_pool:
-        img = cv2.imread(candidates[b])
-        if img is not None and imatge_es_nitida(img):
-            triades_06.append(b)
-            if len(triades_06) == NUM_C06:
-                break
-
+    # 3. Seleccionar 3 de c01 i 3 de c06 amb diversitat d'època i hora
+    triades_01 = seleccionar_diverses(c01_pool, candidates, NUM_C01)
+    triades_06 = seleccionar_diverses(c06_pool, candidates, NUM_C06)
     seleccionades = triades_01 + triades_06
-    print(f"Seleccionades {len(seleccionades)} fotos noves ({len(triades_01)} c01 + {len(triades_06)} c06):")
-    for b in seleccionades:
-        print(f"  - {os.path.basename(candidates[b])}")
 
-    # 3. Pre-etiquetar amb YOLO26m + SAHI (40% overlap per a màxima precisió)
+    print(f"\nSeleccionades {len(seleccionades)} fotos noves ({len(triades_01)} c01 + {len(triades_06)} c06):")
+    for b in seleccionades:
+        mes, hora, franja = parsejar_data_hora(b)
+        print(f"  - {os.path.basename(candidates[b])}  (mes={mes:02d}, hora={hora:02d}h [{franja}])")
+
+    # 4. Pre-etiquetar amb YOLO + SAHI (40% overlap)
     device = "cuda:0" if torch.cuda.is_available() else "cpu"
     det_model = AutoDetectionModel.from_pretrained(
         model_type='yolov8', model_path=MODEL_PATH, confidence_threshold=CONF_THRESH, device=device
@@ -119,9 +172,12 @@ def main():
             img_path, det_model, slice_height=640, slice_width=640,
             overlap_height_ratio=0.40, overlap_width_ratio=0.40, verbose=0
         )
-        pred_boxes = [[o.bbox.minx, o.bbox.miny, o.bbox.maxx, o.bbox.maxy] for o in result.object_prediction_list if o.category.id == 0]
+        pred_boxes = [
+            [o.bbox.minx, o.bbox.miny, o.bbox.maxx, o.bbox.maxy]
+            for o in result.object_prediction_list if o.category.id == 0
+        ]
 
-        # 4. Divisió exacta en trossos iguals sense repetir cap píxel
+        # 5. Divisió exacta en 4x2 sense solapament
         x_edges = np.linspace(0, w_img, COLS + 1, dtype=int)
         y_edges = np.linspace(0, h_img, ROWS + 1, dtype=int)
 
@@ -153,11 +209,11 @@ def main():
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(coco, f, indent=2)
 
-    zip_coco = os.path.join(OUT_DIR, "cvat_lot3_11fotos_coco.zip")
+    zip_coco = os.path.join(OUT_DIR, "cvat_lot4_6fotos_coco.zip")
     with zipfile.ZipFile(zip_coco, "w") as zf:
         zf.write(json_path, arcname="instances_default.json")
 
-    print(f"\n[OK] {img_id - 1} tessel·les sense repetició creades a: {tiles_dir}")
+    print(f"\n[OK] {img_id - 1} tessel·les creades a: {tiles_dir}")
     print(f"[OK] ZIP COCO 1.0 llest a: {zip_coco}")
 
 if __name__ == "__main__":
