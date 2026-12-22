@@ -5,6 +5,7 @@ Saves annotated visual comparisons and exports consolidated per-model results to
 
 import csv
 import os
+from pathlib import Path
 import time
 import cv2
 import numpy as np
@@ -22,34 +23,65 @@ TEST_DATASET_DIR = (
 TEST_IMG_DIR = os.path.join(TEST_DATASET_DIR, "images", "test")
 TEST_LBL_DIR = os.path.join(TEST_DATASET_DIR, "labels", "test")
 
-# Carpeta de sortida per guardar fotos comparades i el CSV de mètriques
-OUTPUT_DIR = os.path.join(ROOT_DIR, "FOTOS_COMPARAR_TEST")
+# Carpeta de sortida per a la comparativa de totes les proporcions
+OUTPUT_DIR = os.path.join(ROOT_DIR, "FOTOS_COMPARAR_TEST_PROPS")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
-CSV_OUT_PATH = os.path.join(OUTPUT_DIR, "metricas_mae_rmse_test.csv")
+CSV_OUT_PATH = os.path.join(OUTPUT_DIR, "metricas_mae_rmse_test_props.csv")
 
-# Nou model: detecta automàticament best.pt o best_prop02.pt dins resultats_bcn_prop02
-PROP02_DIR = os.path.join(ROOT_DIR, "resultats_bcn_prop02")
-PROP02_WEIGHTS = (
-    os.path.join(PROP02_DIR, "best.pt")
-    if os.path.exists(os.path.join(PROP02_DIR, "best.pt"))
-    else os.path.join(PROP02_DIR, "best_prop02.pt")
-)
 
-# Models a avaluar (els 3 anteriors + el nou bcn_prop02)
+def find_weights(run_dir, fallback_names=()):
+  """Busca best.pt a l'arrel, weights/, o dins d'una subcarpeta del run."""
+  run_path = Path(run_dir)
+  candidates = [
+      run_path / "weights" / "best.pt",
+      run_path / "best.pt",
+  ]
+  for fname in fallback_names:
+    candidates.extend([run_path / fname, run_path / "weights" / fname])
+  for p in candidates:
+    if p.exists():
+      return str(p)
+
+  if run_path.exists():
+    matches = sorted(run_path.rglob("best*.pt"))
+    if matches:
+      return str(matches[0])
+
+  return str(candidates[0])
+
+
+# Models a avaluar (referències + iter39 + totes les proporcions 0.0, 0.2, 0.35, 0.5, 1.0)
 MODELS = {
-    "VisDrone26": os.path.join(
-        ROOT_DIR, "weights_yolo26_visdrone", "best.pt"
+    "VisDrone26": os.path.join(ROOT_DIR, "weights_yolo26_visdrone", "best.pt"),
+    "VisDronev": os.path.join(ROOT_DIR, "weights_baseline", "best.pt"),
+    "tunned_iter39": os.path.join(ROOT_DIR, "best_tunned_scalematch.pt"),
+    "bcn_prop00": find_weights(
+        os.path.join(ROOT_DIR, "resultats_bcn_prop00"),
+        ("best_prop00.pt",),
     ),
-    "baselinev8": os.path.join(ROOT_DIR, "weights_baseline", "best.pt"),
-    "tunned_scalematch": os.path.join(ROOT_DIR, "best_tunned_scalematch.pt"),
-    "bcn_prop02": PROP02_WEIGHTS,
+    "bcn_prop02": find_weights(
+        os.path.join(ROOT_DIR, "resultats_bcn_prop02"),
+        ("best_prop02.pt",),
+    ),
+    "bcn_prop035": find_weights(
+        os.path.join(ROOT_DIR, "resultats_bcn_prop035"),
+        ("best_prop035.pt",),
+    ),
+    "bcn_prop05": find_weights(
+        os.path.join(ROOT_DIR, "resultats_bcn_prop05"),
+        ("best_prop05.pt",),
+    ),
+    "bcn_prop1": find_weights(
+        os.path.join(ROOT_DIR, "resultats_bcn_prop1"),
+        ("best_prop1.pt",),
+    ),
 }
 
 # Paràmetres SAHI i avaluació
-CONF_THRESH = 0.40
+CONF_THRESH = 0.3
 SLICE_H = 640
 SLICE_W = 640
-OVERLAP = 0.40
+OVERLAP = 0.4
 IOU_MATCH_THRESH = 0.30
 # ================================================
 
@@ -215,6 +247,9 @@ def main():
           slice_width=SLICE_W,
           overlap_height_ratio=OVERLAP,
           overlap_width_ratio=OVERLAP,
+          postprocess_type="NMS",
+          postprocess_match_metric="IOS",
+          postprocess_match_threshold=0.5,
           verbose=0,
       )
       elapsed = time.time() - t0
