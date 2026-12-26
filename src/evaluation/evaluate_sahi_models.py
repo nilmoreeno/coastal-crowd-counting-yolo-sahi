@@ -53,7 +53,7 @@ def find_weights(run_dir, fallback_names=()):
 # Models a avaluar (referències + iter39 + totes les proporcions 0.0, 0.2, 0.35, 0.5, 1.0)
 MODELS = {
     "VisDrone26": os.path.join(ROOT_DIR, "weights_yolo26_visdrone", "best.pt"),
-    "VisDronev": os.path.join(ROOT_DIR, "weights_baseline", "best.pt"),
+    "VisDronev8": os.path.join(ROOT_DIR, "weights_baseline", "best.pt"),
     "tunned_iter39": os.path.join(ROOT_DIR, "best_tunned_scalematch.pt"),
     "bcn_prop00": find_weights(
         os.path.join(ROOT_DIR, "resultats_bcn_prop00"),
@@ -74,6 +74,13 @@ MODELS = {
     "bcn_prop1": find_weights(
         os.path.join(ROOT_DIR, "resultats_bcn_prop1"),
         ("best_prop1.pt",),
+    ),
+    "bcn_prop035_v2": find_weights(
+        os.path.join(ROOT_DIR, "resultats_bcn_prop035_v2"),
+        (
+            os.path.join("weights", "best.pt"),
+            os.path.join("yolo26m_bcn_prop035_v2_ep40_freeze18", "weights", "best.pt"),
+        ),
     ),
 }
 
